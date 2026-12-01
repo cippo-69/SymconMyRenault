@@ -481,7 +481,14 @@
     mrnTheme();
     var d = typeof data === 'string' ? JSON.parse(data) : data;
     design(d.design);
+    // Ladeknopf-Sperre lösen, sobald die Rückmeldung da ist (Laden oder Zielladen geändert, oder Fehler),
+    // statt die vollen LOCK_MS zu warten (ab 1.15.1)
+    var zlVor = zlInfo() ? !!zlInfo().active : null, ladVor = !!mrn.charging, errVor = mrn.error || '';
     for (var k in d) { mrn[k] = d[k]; }
+    var zlNach = zlInfo() ? !!zlInfo().active : null;
+    if (locks.charge && (zlNach !== zlVor || !!mrn.charging !== ladVor || ((mrn.error || '') !== '' && (mrn.error || '') !== errVor))) {
+      delete locks.charge;
+    }
     render();
   }
 
