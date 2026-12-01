@@ -312,19 +312,22 @@
     // Mit Zielladen: Wahl "Sofort laden" / "Zielladen" (beide setzen den Fahrzeug-Lademodus auf Sofort); sonst Sofort / Zeitplan
     var zl = zlInfo();
     q('modeSched').textContent = zl ? 'Zielladen' : 'Nach Zeitplan';
-    q('modeNow').classList.toggle('on', zl ? !zlActive(zl) : d.chargeMode !== 1);
-    q('modeSched').classList.toggle('on', zl ? zlActive(zl) : d.chargeMode === 1);
+    var zlAn = zl ? zlActive(zl) : false;
+    q('modeNow').classList.toggle('on', zl ? zlSelected(zl) === 0 : d.chargeMode !== 1);
+    q('modeSched').classList.toggle('on', zl ? zlSelected(zl) === 1 : d.chargeMode === 1);
     q('modeHint').hidden = !(zl && d.chargeMode === 1);
-    q('modeHint').textContent = '⚠ Fahrzeug steht auf „Nach Zeitplan“ – mit Sofort laden oder Zielladen wird es umgestellt.';
+    q('modeHint').textContent = '⚠ Fahrzeug steht auf „Nach Zeitplan“ – mit „Laden starten“ wird es auf Sofort umgestellt.';
     q('schedHead').hidden = q('sched').hidden = !!zl;
 
     var btnC = q('btnCharge');
-    btnC.textContent = d.charging ? 'Laden stoppen' : 'Laden starten';
-    btnC.className = 'grow ' + (d.charging ? 'danger' : 'primary');
-    btnC.disabled = (d.plug !== 1 && !d.charging) || locked('charge');
+    var stopp = zlAn || d.charging;
+    btnC.textContent = zlAn ? 'Zielladen beenden' : (d.charging ? 'Laden stoppen' : (zl && zlSelected(zl) === 1 ? 'Zielladen starten' : 'Laden starten'));
+    btnC.className = 'grow ' + (stopp ? 'danger' : 'primary');
+    btnC.disabled = (d.plug !== 1 && !stopp) || locked('charge');
     btnC.title = locked('charge') ? 'Befehl wird übertragen' : (btnC.disabled ? 'Fahrzeug ist nicht eingesteckt' : '');
     if (locked('charge')) btnC.textContent = 'Wird übertragen …';
-    q('modeNow').disabled = q('modeSched').disabled = zl ? false : locked('mode');
+    // bei aktivem Zielladen ist die Betriebsart fest; Wechsel erst nach „Zielladen beenden“
+    q('modeNow').disabled = q('modeSched').disabled = zl ? zlAn : locked('mode');
 
     q('target').textContent = fmt(d.targetTemp, 1, ' °C');
     q('outside').textContent = fmt(d.outsideTemp, 1, ' °C');
@@ -409,6 +412,10 @@
 
   // Zielladen: Ziel-% und Abfahrtsstunde, geschaltet über die Aktion der Variablen
   var zlPending = {};
+  // Ab 1.15: „Sofort laden“ / „Zielladen“ wählen nur die Betriebsart aus (zlSel, nur in der Kachel);
+  // ausgeführt wird erst mit „Laden starten“. Ohne Auswahl gilt der aktuelle Zustand.
+  var zlSel = null;
+  function zlSelected(t) { return zlActive(t) ? 1 : (zlSel !== null ? zlSel : 0); }
   // Zielladen nutzbar, wenn Ziel und Aktiv-Schalter zugewiesen sind
   function zlInfo() {
     var t = mrn.wallbox && mrn.wallbox.target;
@@ -420,7 +427,7 @@
     return zlPending.active !== undefined ? zlPending.active : !!t.active;
   }
   function renderTarget(t) {
-    q('wbZl').hidden = !t || !zlActive(t);
+    q('wbZl').hidden = !t || zlSelected(t) !== 1;
     if (!t) return;
     var ziel = zlPending.target !== undefined ? zlPending.target : t.target;
     var dep = zlPending.departure !== undefined ? zlPending.departure : t.departure;
@@ -479,23 +486,36 @@
   }
 
   q('btnRefresh').onclick = function () { send('Refresh', true, 'Aktualisiere …'); };
-  q('btnCharge').onclick = function () { send('Charging', !mrn.charging, mrn.charging ? 'Laden wird gestoppt …' : 'Laden wird gestartet …', 'charge'); };
-  // ChargePlan: 0 = Sofort laden (Zielladen aus), 1 = Zielladen; das Modul stellt das Fahrzeug bei Bedarf auf Sofort
-  // Ohne Sperre: Zielladen schaltet sofort, das Fahrzeug stellt das Modul danach im Hintergrund auf Sofort
-  function choosePlan(v) {
+  // Ab 1.15 führt erst dieser Knopf die gewählte Betriebsart aus:
+  //  Zielladen aktiv -> ChargeStop (Zielladen aus, laufende Ladung stoppen)
+  //  Laden läuft     -> Charging aus
+  //  Auswahl Zielladen -> ChargePlan 1 (Zielladen an, Fahrzeug bei Bedarf auf Sofort)
+  //  sonst           -> Charging an
+  q('btnCharge').onclick = function () {
     var zl = zlInfo();
-    if (zlActive(zl) === !!v && mrn.chargeMode === 0) return;
-    zlPending.active = !!v; render();
-    send('ChargePlan', v, v ? 'Zielladen an' : 'Sofort laden');
-    clearTimeout(choosePlan._t);
-    choosePlan._t = setTimeout(function () { delete zlPending.active; render(); }, 15000);
-  }
+    if (zl && zlActive(zl)) {
+      zlPending.active = false; zlSel = null;
+      send('ChargeStop', true, 'Zielladen wird beendet …', 'charge');
+      clearTimeout(q('btnCharge')._t);
+      q('btnCharge')._t = setTimeout(function () { delete zlPending.active; render(); }, 15000);
+    } else if (mrn.charging) {
+      send('Charging', false, 'Laden wird gestoppt …', 'charge');
+    } else if (zl && zlSelected(zl) === 1) {
+      zlPending.active = true;
+      send('ChargePlan', 1, 'Zielladen wird gestartet …', 'charge');
+      clearTimeout(q('btnCharge')._t);
+      q('btnCharge')._t = setTimeout(function () { delete zlPending.active; render(); }, 15000);
+    } else {
+      send('Charging', true, 'Laden wird gestartet …', 'charge');
+    }
+  };
+  // Mit Zielladen: Betriebsart nur auswählen (nichts schalten); ohne Zielladen wie bisher Lademodus des Fahrzeugs
   q('modeNow').onclick = function () {
-    if (zlInfo()) choosePlan(0);
+    if (zlInfo()) { zlSel = 0; render(); }
     else if (mrn.chargeMode !== 0) send('ChargeMode', 0, 'Lademodus: Sofort', 'mode');
   };
   q('modeSched').onclick = function () {
-    if (zlInfo()) choosePlan(1);
+    if (zlInfo()) { zlSel = 1; render(); }
     else if (mrn.chargeMode !== 1) send('ChargeMode', 1, 'Lademodus: Zeitplan', 'mode');
   };
   q('btnHvac').onclick = function () { send('HvacStatus', !mrn.hvac, mrn.hvac ? 'Klimatisierung wird gestoppt …' : 'Klimatisierung auf ' + fmt(mrn.targetTemp, 1, ' °C') + ' …', 'hvac'); };

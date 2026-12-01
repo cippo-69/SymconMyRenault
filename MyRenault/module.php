@@ -396,6 +396,16 @@ class MyRenault extends IPSModule
                     }
                 }
                 break;
+            case 'ChargeStop':
+                // Kachel mit Zielladen (ab 1.15): „Zielladen beenden“ schaltet das Zielladen ab und stoppt eine laufende Ladung
+                $ok = true;
+                if ($this->wbVar('WBZlActive') > 0 && (bool) GetValue($this->wbVar('WBZlActive'))) {
+                    $ok = $this->wbSwitch('WBZlActive', false);
+                }
+                if ($this->GetValue('Charging')) {
+                    $ok = $this->StopCharging() && $ok;
+                }
+                break;
             case 'WBZlTarget':
             case 'WBZlDeparture':
             case 'WBZlDay':

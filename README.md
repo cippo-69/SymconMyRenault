@@ -10,7 +10,7 @@ Bidirektionale Anbindung von Renault-Elektrofahrzeugen (ZOE, Megane E-Tech, Scen
 | Klima | Klimastatus, Außentemperatur | Vorklimatisierung starten/stoppen mit Zieltemperatur (16–27 °C) |
 | Fahrzeug | Kilometerstand, GPS-Position | – |
 
-Ab Version 1.8 bietet die Ladekarte der Kachel die Wahl „Sofort laden / Zielladen“; beide stellen das Fahrzeug auf „Sofort laden“, die Planung übernimmt das Zielladen-Skript. Der Renault-Ladezeitplan ist per API nicht schreibbar (HTTP 403) und wird nicht mehr angeboten.
+Ab Version 1.8 bietet die Ladekarte der Kachel die Wahl „Sofort laden / Zielladen“; beide stellen das Fahrzeug auf „Sofort laden“, die Planung übernimmt das Zielladen-Skript. Ab Version 1.15 wählen die beiden Knöpfe nur die Betriebsart aus; ausgeführt wird erst mit „Laden starten“ bzw. „Zielladen starten“. Bei aktivem Zielladen heißt der Knopf „Zielladen beenden“: Er schaltet das Zielladen ab und stoppt eine laufende Ladung. Der Renault-Ladezeitplan ist per API nicht schreibbar (HTTP 403) und wird nicht mehr angeboten.
 
 Alle schaltbaren Variablen (`Laden`, `Lademodus`, `Klimatisierung`, `Zieltemperatur`) haben eine Aktion und funktionieren auch im klassischen WebFront, in Ablaufplänen und Skripten.
 
